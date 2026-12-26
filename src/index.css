@@ -1,0 +1,258 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --color-forest-950: #091E16;
+  --color-forest-900: #0E2B20;
+  --color-forest-800: #143A2C;
+  --color-forest-700: #1B4D3A;
+  --color-forest-600: #24634B;
+  --color-forest-100: #E5EFEA;
+  --color-forest-50: #F2F7F4;
+
+  --color-gold-700: #936E1E;
+  --color-gold-600: #B38728;
+  --color-gold-500: #C89B3C;
+  --color-gold-400: #DFB75B;
+  --color-gold-300: #EDD089;
+  --color-gold-100: #FAF1D8;
+  --color-gold-50: #FDF9EE;
+
+  --color-cream-50: #FEFCF8;
+  --color-cream-100: #FBF8F1;
+  --color-cream-200: #F4EFE3;
+  --color-cream-300: #E6DEC9;
+
+  --color-charcoal-950: #111413;
+  --color-charcoal-900: #1C1F1D;
+  --color-charcoal-800: #2B302D;
+  --color-charcoal-600: #525954;
+  --color-charcoal-500: #6B736D;
+  --color-charcoal-300: #C5CAC6;
+  --color-charcoal-200: #DFE2DF;
+}
+
+@layer base {
+  html {
+    font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+    scroll-behavior: smooth;
+    background-color: #fbf8f1;
+    color: #1c1f1d;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid #c89b3c;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-urdu {
+  font-family: "Noto Sans Arabic", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  line-height: 1.85;
+}
+
+.gold-curve-border {
+  background: linear-gradient(135deg, #dfb75b 0%, #c89b3c 50%, #936e1e 100%);
+}
+
+.hero-arch-frame {
+  border-radius: 9999px 0 0 9999px;
+}
+
+@media (max-width: 1023px) {
+  .hero-arch-frame {
+    border-radius: 1.5rem;
+  }
+}
+
+/* Clean custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f4efe3;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #c5cac6;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #936e1e;
+}
+
+/* OpenStreetMap / Leaflet Theme Integration */
+.leaflet-container {
+  font-family: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  background: #e5efea;
+  z-index: 1;
+}
+
+.leaflet-popup-content-wrapper {
+  background: #fefcf8;
+  color: #1c1f1d;
+  border-radius: 16px;
+  border: 1px solid #e6dec9;
+  box-shadow: 0 18px 38px -12px rgba(9, 30, 22, 0.3);
+  padding: 0;
+  overflow: hidden;
+}
+
+.leaflet-popup-content {
+  margin: 0 !important;
+  width: 268px !important;
+}
+
+.leaflet-popup-tip {
+  background: #fefcf8;
+}
+
+.leaflet-popup-close-button {
+  top: 8px !important;
+  right: 8px !important;
+  width: 26px !important;
+  height: 26px !important;
+  line-height: 24px !important;
+  text-align: center;
+  border-radius: 9999px;
+  background: rgba(14, 43, 32, 0.86) !important;
+  color: #fbf8f1 !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  border: 1px solid rgba(223, 183, 91, 0.55) !important;
+  z-index: 5;
+}
+
+.leaflet-popup-close-button:hover {
+  background: #0e2b20 !important;
+  color: #dfb75b !important;
+}
+
+.leaflet-control-zoom {
+  border: 1px solid #e6dec9 !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 8px 20px -8px rgba(9, 30, 22, 0.25) !important;
+}
+
+.leaflet-control-zoom a {
+  background: #fefcf8 !important;
+  color: #0e2b20 !important;
+  font-weight: 700 !important;
+  border-bottom-color: #e6dec9 !important;
+  width: 32px !important;
+  height: 32px !important;
+  line-height: 30px !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background: #0e2b20 !important;
+  color: #dfb75b !important;
+}
+
+.leaflet-control-attribution {
+  font-size: 10px !important;
+  background: rgba(254, 252, 248, 0.86) !important;
+  color: #525954 !important;
+  padding: 2px 6px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #0e2b20 !important;
+}
+
+.se-price-marker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  font-family: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  border: 2px solid #dfb75b;
+  box-shadow: 0 6px 16px rgba(9, 30, 22, 0.32);
+  transform: translate(-50%, -100%);
+  position: relative;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  cursor: pointer;
+}
+
+.se-price-marker::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -6px;
+  transform: translateX(-50%);
+  border-width: 6px 5px 0 5px;
+  border-style: solid;
+}
+
+.se-price-marker--sale {
+  background: #0e2b20;
+  color: #fbf8f1;
+}
+
+.se-price-marker--sale::after {
+  border-color: #0e2b20 transparent transparent transparent;
+}
+
+.se-price-marker--rent {
+  background: #936e1e;
+  color: #fefcf8;
+  border-color: #0e2b20;
+}
+
+.se-price-marker--rent::after {
+  border-color: #936e1e transparent transparent transparent;
+}
+
+.se-price-marker--active {
+  background: #dfb75b !important;
+  color: #111413 !important;
+  border-color: #0e2b20 !important;
+  transform: translate(-50%, -108%) scale(1.12);
+  box-shadow: 0 10px 24px rgba(9, 30, 22, 0.42);
+  z-index: 900 !important;
+}
+
+.se-price-marker--active::after {
+  border-color: #0e2b20 transparent transparent transparent !important;
+}
+
+.se-pin-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #dfb75b;
+  flex-shrink: 0;
+}
+
+.se-price-marker--rent .se-pin-dot {
+  background: #fefcf8;
+}
+
+.se-price-marker--active .se-pin-dot {
+  background: #0e2b20;
+}
+

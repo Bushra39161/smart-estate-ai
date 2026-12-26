@@ -1,0 +1,6 @@
+{
+  "name": "Smart Estate AI",
+  "description": "AI-Powered Real Estate & Property Management System with 23 complete pages for buying, renting, selling, comparing, AI tools, user dashboards, and admin management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
