@@ -4,7 +4,6 @@ import { useApp } from '../context/AppContext';
 import { formatPrice } from '../data/mockData';
 import { SafeImage } from '../components/SafeImage';
 import { buildTeamMailto } from '../utils/emailService';
-import { apiCreateBooking } from '../services/api';
 
 const BOOKING_WEBHOOK_URL =
   'https://smart-estate-ai.app.n8n.cloud/webhook/a6750373-ddc0-4923-a41d-42f7f6da0cbf';
@@ -89,7 +88,7 @@ async function sendBookingToN8n(
 }
 
 export const BookVisitPage: React.FC = () => {
-  const { properties, selectedPropertyId, currentUser, registerSavedBooking, navigate, showToast } =
+  const { properties, selectedPropertyId, currentUser, navigate, showToast } =
     useApp();
 
   const [propertyId, setPropertyId] = useState(selectedPropertyId || properties[0]?.id || '');
@@ -103,7 +102,6 @@ export const BookVisitPage: React.FC = () => {
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
   const submittingRef = useRef(false);
-  const [savedBookingSignature, setSavedBookingSignature] = useState<string | null>(null);
   const [sentWebhookSignature, setSentWebhookSignature] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [sentSummary, setSentSummary] = useState<string>('');
@@ -177,7 +175,7 @@ export const BookVisitPage: React.FC = () => {
     });
 
     try {
-      // 1. Send real POST fetch with JSON directly to the n8n webhook on Confirm Visit Request click
+      // Send real POST fetch with JSON directly to the n8n webhook on Confirm Visit Request click
       if (sentWebhookSignature !== signature) {
         const webhookRes = await sendBookingToN8n({
           name: cleanName,
@@ -205,37 +203,8 @@ export const BookVisitPage: React.FC = () => {
         setSentWebhookSignature(signature);
       }
 
-      // 2. Also save booking to SQLite database (skip duplicate insert if already saved on retry)
-      if (savedBookingSignature !== signature) {
-        const dbRes = await apiCreateBooking({
-          propertyId: selected.id,
-          propertyTitle: selected.title,
-          propertyImage: selected.images[0],
-          userId: currentUser?.id ?? 'guest',
-          visitorName: cleanName,
-          visitorEmail: cleanEmail,
-          visitorPhone: cleanPhone,
-          date,
-          timeSlot,
-          visitType,
-          notes: cleanNotes,
-        });
-
-        if (!dbRes.ok || !dbRes.data?.booking) {
-          const msg =
-            `Your booking was sent to our booking team, but could not be saved in the database: ${
-              dbRes.error || 'Please try again.'
-            }`;
-          setError(msg);
-          showToast(msg, 'error');
-          return;
-        }
-        registerSavedBooking(dbRes.data.booking);
-        setSavedBookingSignature(signature);
-      }
-
-      setSentSummary('Booking sent to our booking team and saved to the database.');
-      showToast('Visit booking submitted successfully!', 'success');
+      setSentSummary('Your booking was sent to our booking team');
+      showToast('Your booking was sent to our booking team', 'success');
       setConfirmed(true);
     } catch {
       const msg =
@@ -255,13 +224,12 @@ export const BookVisitPage: React.FC = () => {
           <div className="w-14 h-14 rounded-full bg-[#E5EFEA] text-[#0E2B20] flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 className="w-8 h-8" />
           </div>
-          <h1 className="text-2xl font-bold text-[#1C1F1D]">Visit Request Confirmed</h1>
-          <p className="text-sm text-[#525954] mt-3 leading-relaxed">
-            Your <strong>{visitType}</strong> visit for <strong>{selected.title}</strong> is scheduled for{' '}
-            <strong>{date}</strong> at <strong>{timeSlot}</strong>. You can track or manage it in your dashboard.
-          </p>
+          <h1 className="text-2xl font-bold text-[#1C1F1D]">Your booking was sent to our booking team</h1>
           {sentSummary && (
-            <p className="text-xs text-[#0E2B20] font-medium mt-3 break-all">{sentSummary}</p>
+            <p className="text-sm text-[#525954] mt-3 leading-relaxed">
+              Your <strong>{visitType}</strong> visit for <strong>{selected.title}</strong> is scheduled for{' '}
+              <strong>{date}</strong> at <strong>{timeSlot}</strong>.
+            </p>
           )}
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center flex-wrap">
             <a
@@ -289,7 +257,6 @@ export const BookVisitPage: React.FC = () => {
               type="button"
               onClick={() => {
                 setConfirmed(false);
-                setSavedBookingSignature(null);
                 setSentWebhookSignature(null);
                 setError('');
                 setNotes('');
