@@ -1445,6 +1445,309 @@ api.post('/inquiries', optionalAuth, (req: AuthenticatedRequest, res) => {
   res.status(201).json({ ok: true, id });
 });
 
+const DEFAULT_N8N_CONTACT_WEBHOOK_URL =
+  'https://smart-estate-ai.app.n8n.cloud/webhook/fcdbb7c1-f502-4e0a-9f0c-c2a972013005';
+
+const DEFAULT_N8N_PROPERTY_INQUIRY_WEBHOOK_URL =
+  'https://smart-estate-ai.app.n8n.cloud/webhook/214da311-2d63-43c7-920d-ece7404c44ea';
+
+const DEFAULT_N8N_BOOKING_WEBHOOK_URL =
+  'https://smart-estate-ai.app.n8n.cloud/webhook/a6750373-ddc0-4923-a41d-42f7f6da0cbf';
+
+const propertyInquiryWebhookSchema = z.object({
+  fullName: z.string().trim().min(2, 'Please enter your full name (at least 2 characters).').max(120),
+  email: z.string().trim().email('Please enter a valid email address.').max(160),
+  phone: z.string().trim().max(40).optional().default(''),
+  message: z.string().trim().min(5, 'Please enter your inquiry message (at least 5 characters).').max(3000),
+  propertyId: z.string().trim().max(120).optional().default(''),
+  propertyTitle: z.string().trim().min(1, 'Property title is required.').max(200),
+  location: z.string().trim().max(240).optional().default(''),
+  price: z.string().trim().max(80).optional().default(''),
+  purpose: z.string().trim().max(40).optional().default(''),
+});
+
+const contactWebhookSchema = z.object({
+  fullName: z.string().trim().min(2, 'Please enter your full name (at least 2 characters).').max(120),
+  email: z.string().trim().email('Please enter a valid email address.').max(160),
+  phone: z.string().trim().max(40).optional().default(''),
+  topic: z.string().trim().min(2, 'Please select a topic.').max(120),
+  message: z.string().trim().min(10, 'Please enter a message (at least 10 characters).').max(3000),
+});
+
+const bookingWebhookSchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'Please enter your full name (at least 2 characters).').max(120),
+    phone: z.string().trim().min(5, 'Please enter a valid phone number.').max(40),
+    email: z.string().trim().email('Please enter a valid email address.').max(160),
+    note: z.string().trim().max(3000).optional().default(''),
+    propertyId: z.string().trim().max(120).optional().default(''),
+    propertyTitle: z.string().trim().max(200).optional().default(''),
+    location: z.string().trim().max(240).optional().default(''),
+    price: z.string().trim().max(80).optional().default(''),
+    visitType: z.string().trim().max(60).optional().default(''),
+    date: z.string().trim().min(1, 'Please select your preferred visit date.').max(40),
+    timeSlot: z.string().trim().min(1, 'Please select your preferred visit time.').max(40),
+  })
+  .refine((data) => Boolean(data.propertyId || data.propertyTitle), {
+    message: 'Please select a property for your visit.',
+    path: ['propertyTitle'],
+  });
+
+function resolveAllowedWebhookUrl(envValue: string | undefined, fallbackUrl: string): URL | null {
+  const raw = envValue?.trim() || fallbackUrl;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'https:') return null;
+    if (
+      parsed.hostname !== 'smart-estate-ai.app.n8n.cloud' &&
+      !parsed.hostname.endsWith('.app.n8n.cloud')
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function readUpstreamErrorDetail(response: globalThis.Response): Promise<string> {
+  try {
+    const raw = (await response.text()).slice(0, 1000).trim();
+    if (!raw) return '';
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const msg =
+        typeof parsed.message === 'string'
+          ? parsed.message
+          : typeof parsed.error === 'string'
+          ? parsed.error
+          : '';
+      return msg.replace(/\s+/g, ' ').trim().slice(0, 220);
+    } catch {
+      return '';
+    }
+  } catch {
+    return '';
+  }
+}
+
+async function forwardToN8nWebhook(
+  webhookUrl: URL,
+  payload: Record<string, string>,
+  label: string
+): Promise<{ ok: true; status: number } | { ok: false; status: number; error: string; upstreamStatus?: number }> {
+  try {
+    const jsonBody = JSON.stringify(payload);
+    const response = await fetch(webhookUrl.toString(), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: jsonBody,
+      // Never follow redirects on POST, because 301/302/303 silently convert POST into GET.
+      redirect: 'manual',
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (response.status >= 300 && response.status < 400) {
+      return {
+        ok: false,
+        status: 502,
+        upstreamStatus: response.status,
+        error: `The n8n ${label} webhook returned a redirect (HTTP ${response.status}) instead of accepting the POST request directly. Please check the Production Webhook URL in n8n.`,
+      };
+    }
+
+    if (!response.ok) {
+      const detail = await readUpstreamErrorDetail(response);
+      if (response.status === 404) {
+        const isTestWebhook = webhookUrl.pathname.includes('/webhook-test/');
+        const baseMessage = isTestWebhook
+          ? `The n8n test ${label} webhook is not currently active. Open your n8n workflow and click 'Execute workflow' / 'Listen for test event', then try submitting again.`
+          : `The n8n production ${label} webhook rejected the POST request (HTTP 404). Make sure your n8n workflow is published/activated and its Webhook node HTTP Method is set to POST.`;
+        return {
+          ok: false,
+          status: 502,
+          upstreamStatus: response.status,
+          error: detail ? `${baseMessage} Details: ${detail}` : baseMessage,
+        };
+      }
+      if (response.status === 405) {
+        return {
+          ok: false,
+          status: 502,
+          upstreamStatus: response.status,
+          error: detail
+            ? `The n8n ${label} webhook did not accept POST requests (HTTP 405): ${detail}`
+            : `The n8n ${label} webhook did not accept POST requests (HTTP 405). Set the Webhook node HTTP Method to POST in n8n.`,
+        };
+      }
+      return {
+        ok: false,
+        status: 502,
+        upstreamStatus: response.status,
+        error: detail
+          ? `Could not deliver your ${label} to our automation service (HTTP ${response.status}): ${detail}`
+          : `Could not deliver your ${label} to our automation service (HTTP ${response.status}). Please try again or email us directly.`,
+      };
+    }
+
+    return { ok: true, status: response.status };
+  } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    return {
+      ok: false,
+      status: 502,
+      error: isTimeout
+        ? `The ${label} request timed out while contacting the webhook service. Please try again shortly.`
+        : `Unable to reach the webhook service right now. Please check your connection or email us directly.`,
+    };
+  }
+}
+
+api.post('/contact/webhook', async (req, res) => {
+  const parsed = contactWebhookSchema.safeParse(req.body);
+  if (!parsed.success) return sendZodError(res, parsed.error);
+
+  const webhookUrl = resolveAllowedWebhookUrl(
+    process.env.N8N_CONTACT_WEBHOOK_URL,
+    DEFAULT_N8N_CONTACT_WEBHOOK_URL
+  );
+  if (!webhookUrl) {
+    res.status(500).json({ error: 'Webhook URL configuration is invalid.' });
+    return;
+  }
+
+  const result = await forwardToN8nWebhook(
+    webhookUrl,
+    {
+      formType: 'contact',
+      fullName: parsed.data.fullName,
+      email: parsed.data.email,
+      phone: parsed.data.phone,
+      topic: parsed.data.topic,
+      message: parsed.data.message,
+    },
+    'message'
+  );
+
+  if (!result.ok) {
+    res.status(result.status).json({
+      error: result.error,
+      ...(result.upstreamStatus ? { upstreamStatus: result.upstreamStatus } : {}),
+    });
+    return;
+  }
+
+  res.status(200).json({ ok: true, status: result.status });
+});
+
+api.all('/contact/webhook', (_req, res) => {
+  res.setHeader('Allow', 'POST');
+  res.status(405).json({ error: 'Method not allowed. Use HTTP POST with application/json.' });
+});
+
+api.post('/inquiries/webhook', async (req, res) => {
+  const parsed = propertyInquiryWebhookSchema.safeParse(req.body);
+  if (!parsed.success) return sendZodError(res, parsed.error);
+
+  const webhookUrl = resolveAllowedWebhookUrl(
+    process.env.N8N_PROPERTY_INQUIRY_WEBHOOK_URL,
+    DEFAULT_N8N_PROPERTY_INQUIRY_WEBHOOK_URL
+  );
+  if (!webhookUrl) {
+    res.status(500).json({ error: 'Property inquiry webhook URL configuration is invalid.' });
+    return;
+  }
+
+  const result = await forwardToN8nWebhook(
+    webhookUrl,
+    {
+      formType: 'property-inquiry',
+      fullName: parsed.data.fullName,
+      name: parsed.data.fullName,
+      email: parsed.data.email,
+      phone: parsed.data.phone,
+      topic: `Property Inquiry: ${parsed.data.propertyTitle}`,
+      message: parsed.data.message,
+      propertyId: parsed.data.propertyId,
+      propertyTitle: parsed.data.propertyTitle,
+      property: parsed.data.propertyTitle,
+      location: parsed.data.location,
+      price: parsed.data.price,
+      purpose: parsed.data.purpose,
+    },
+    'property inquiry'
+  );
+
+  if (!result.ok) {
+    res.status(result.status).json({
+      error: result.error,
+      ...(result.upstreamStatus ? { upstreamStatus: result.upstreamStatus } : {}),
+    });
+    return;
+  }
+
+  res.status(200).json({ ok: true, status: result.status });
+});
+
+api.all('/inquiries/webhook', (_req, res) => {
+  res.setHeader('Allow', 'POST');
+  res.status(405).json({ error: 'Method not allowed. Use HTTP POST with application/json.' });
+});
+
+api.post('/bookings/webhook', async (req, res) => {
+  const parsed = bookingWebhookSchema.safeParse(req.body);
+  if (!parsed.success) return sendZodError(res, parsed.error);
+
+  const webhookUrl = resolveAllowedWebhookUrl(
+    process.env.N8N_BOOKING_WEBHOOK_URL,
+    DEFAULT_N8N_BOOKING_WEBHOOK_URL
+  );
+  if (!webhookUrl) {
+    res.status(500).json({ error: 'Booking webhook URL configuration is invalid.' });
+    return;
+  }
+
+  const result = await forwardToN8nWebhook(
+    webhookUrl,
+    {
+      formType: 'book-visit',
+      name: parsed.data.fullName,
+      phone: parsed.data.phone,
+      email: parsed.data.email,
+      date: parsed.data.date,
+      time: parsed.data.timeSlot,
+      property: parsed.data.propertyTitle || parsed.data.propertyId,
+      fullName: parsed.data.fullName,
+      note: parsed.data.note,
+      propertyId: parsed.data.propertyId,
+      propertyTitle: parsed.data.propertyTitle,
+      location: parsed.data.location,
+      price: parsed.data.price,
+      visitType: parsed.data.visitType,
+      timeSlot: parsed.data.timeSlot,
+    },
+    'booking'
+  );
+
+  if (!result.ok) {
+    res.status(result.status).json({
+      error: result.error,
+      ...(result.upstreamStatus ? { upstreamStatus: result.upstreamStatus } : {}),
+    });
+    return;
+  }
+
+  res.status(200).json({ ok: true, status: result.status });
+});
+
+api.all('/bookings/webhook', (_req, res) => {
+  res.setHeader('Allow', 'POST');
+  res.status(405).json({ error: 'Method not allowed. Use HTTP POST with application/json.' });
+});
+
 /* ---------------- 10. RENOVATION REQUESTS API ---------------- */
 
 api.get('/renovations', requireAuth, (req: AuthenticatedRequest, res) => {

@@ -256,3 +256,62 @@
   background: #0e2b20;
 }
 
+/* Multi-language Urdu & RTL Support */
+html[dir="rtl"] {
+  font-family: "Noto Sans Arabic", "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+html[dir="rtl"] body {
+  font-family: "Noto Sans Arabic", "Space Grotesk", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  text-align: right;
+  line-height: 1.75;
+}
+
+html[dir="rtl"] h1,
+html[dir="rtl"] h2,
+html[dir="rtl"] h3,
+html[dir="rtl"] h4 {
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+html[dir="rtl"] .text-left {
+  text-align: right;
+}
+
+/* Mirror leading search/input icons cleanly in RTL */
+html[dir="rtl"] .pl-9 {
+  padding-left: 0.75rem;
+  padding-right: 2.25rem;
+}
+
+html[dir="rtl"] .left-3 {
+  left: auto;
+  right: 0.75rem;
+}
+
+/* Keep technical values, emails, phone numbers, URLs, and passwords LTR */
+html[dir="rtl"] input[type="email"],
+html[dir="rtl"] input[type="tel"],
+html[dir="rtl"] input[type="url"],
+html[dir="rtl"] input[type="password"] {
+  direction: ltr;
+  text-align: right;
+}
+
+html[dir="rtl"] .hero-arch-frame {
+  border-radius: 0 9999px 9999px 0;
+}
+
+@media (max-width: 1023px) {
+  html[dir="rtl"] .hero-arch-frame {
+    border-radius: 1.5rem;
+  }
+}
+
+html[dir="rtl"] .leaflet-control-attribution {
+  direction: ltr;
+  text-align: left;
+}
+
+

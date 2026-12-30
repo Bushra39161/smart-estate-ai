@@ -5,6 +5,8 @@ import { Footer } from './components/Footer';
 import { Toast } from './components/Toast';
 import { FloatingChatbot } from './components/FloatingChatbot';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { DomTranslator } from './components/DomTranslator';
+import { LanguageProvider } from './context/LanguageContext';
 
 // Batch 1: Main Website (Pages 1–10)
 import { HomePage } from './pages/HomePage';
@@ -119,14 +121,17 @@ const AppShell: React.FC = () => {
       <FloatingChatbot />
       <OfflineIndicator />
       <Toast />
+      <DomTranslator />
     </div>
   );
 };
 
 export default function App() {
   return (
-    <AppProvider>
-      <AppShell />
-    </AppProvider>
+    <LanguageProvider>
+      <AppProvider>
+        <AppShell />
+      </AppProvider>
+    </LanguageProvider>
   );
 }

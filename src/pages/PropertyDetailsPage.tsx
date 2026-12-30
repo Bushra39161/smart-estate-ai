@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   MapPin,
   BedDouble,
@@ -28,6 +28,7 @@ import {
   ReviewRecord,
   apiFetchReviews,
   apiSubmitReview,
+  apiSubmitPropertyInquiryWebhook,
 } from '../services/api';
 
 export const PropertyDetailsPage: React.FC = () => {
@@ -52,6 +53,8 @@ export const PropertyDetailsPage: React.FC = () => {
   const [inqPhone, setInqPhone] = useState(currentUser?.phone ?? '');
   const [msgBody, setMsgBody] = useState('');
   const [sendingInq, setSendingInq] = useState(false);
+  const [inqError, setInqError] = useState('');
+  const submittingInqRef = useRef(false);
 
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
   const [avgRating, setAvgRating] = useState<number>(0);
@@ -121,49 +124,99 @@ export const PropertyDetailsPage: React.FC = () => {
 
   const handleSendInquiry = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingInqRef.current || sendingInq) return;
+
     const cleanBody = msgBody.trim();
-    if (!cleanBody) return;
-    const senderName = inqName.trim() || currentUser?.name || 'Website Visitor';
-    const senderEmail = inqEmail.trim() || currentUser?.email || '';
-    const senderPhone = inqPhone.trim() || currentUser?.phone || '';
+    const senderName = (inqName.trim() || currentUser?.name || '').trim();
+    const senderEmail = (inqEmail.trim() || currentUser?.email || '').trim();
+    const senderPhone = (inqPhone.trim() || currentUser?.phone || '').trim();
 
-    setSendingInq(true);
-    const delivery = await sendToAllTeamEmails({
-      subject: `Property Inquiry: ${property.title}`,
-      replyTo: senderEmail || undefined,
-      fields: {
-        Form: 'Property Inquiry Modal',
-        Property: property.title,
-        Location: property.location,
-        Price: formatPrice(property.price, property.purpose, property.currency),
-        Name: senderName,
-        Email: senderEmail || 'Not provided',
-        Phone: senderPhone || 'Not provided',
-        Message: cleanBody,
-      },
-    });
-    setSendingInq(false);
-
-    sendMessage(property.sellerName, property.title, cleanBody);
-    addInquiry({
-      name: senderName,
-      email: senderEmail || 'Not provided',
-      phone: senderPhone || undefined,
-      topic: `Property Inquiry: ${property.title}`,
-      message: cleanBody,
-      deliveryStatus: delivery.anySent ? 'Emailed' : 'Saved Locally',
-    });
-
-    if (delivery.allSent) {
-      showToast('Inquiry sent to all 3 team emails!', 'success');
-    } else if (delivery.anySent) {
-      showToast(`Inquiry saved & sent to ${delivery.sentEmails.length}/3 emails.`, 'info');
-    } else {
-      showToast('Inquiry saved! Check Gmail activation links to receive emails.', 'info');
+    if (!senderName || senderName.length < 2) {
+      const msg = 'Please enter your full name (at least 2 characters).';
+      setInqError(msg);
+      showToast(msg, 'error');
+      return;
     }
 
-    setMsgBody('');
-    setMsgOpen(false);
+    if (!senderEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail)) {
+      const msg = 'Please enter a valid email address.';
+      setInqError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!cleanBody || cleanBody.length < 5) {
+      const msg = 'Please enter your inquiry message (at least 5 characters).';
+      setInqError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    setInqError('');
+    submittingInqRef.current = true;
+    setSendingInq(true);
+    try {
+      const priceLabel = formatPrice(property.price, property.purpose, property.currency);
+      const webhookRes = await apiSubmitPropertyInquiryWebhook({
+        fullName: senderName,
+        email: senderEmail,
+        phone: senderPhone,
+        message: cleanBody,
+        propertyId: property.id,
+        propertyTitle: property.title,
+        location: property.location,
+        price: priceLabel,
+        purpose: property.purpose,
+      });
+
+      if (!webhookRes.ok || !webhookRes.data?.ok) {
+        const msg =
+          webhookRes.error ||
+          'We could not submit your property inquiry right now. Please try again shortly.';
+        setInqError(msg);
+        showToast(msg, 'error');
+        return;
+      }
+
+      // Preserve existing SQLite message/inquiry persistence and team email notification
+      sendMessage(property.sellerName, property.title, cleanBody);
+      addInquiry({
+        name: senderName,
+        email: senderEmail,
+        phone: senderPhone || undefined,
+        topic: `Property Inquiry: ${property.title}`,
+        message: cleanBody,
+        deliveryStatus: 'Emailed',
+      });
+
+      void sendToAllTeamEmails({
+        subject: `Property Inquiry: ${property.title}`,
+        replyTo: senderEmail,
+        fields: {
+          Form: 'Property Inquiry Modal',
+          Property: property.title,
+          Location: property.location,
+          Price: priceLabel,
+          Name: senderName,
+          Email: senderEmail,
+          Phone: senderPhone || 'Not provided',
+          Message: cleanBody,
+        },
+      });
+
+      showToast('Property inquiry sent and saved successfully!', 'success');
+      setMsgBody('');
+      setInqError('');
+      setMsgOpen(false);
+    } catch {
+      const msg =
+        'Unable to send your inquiry due to a network error. Please check your connection and try again.';
+      setInqError(msg);
+      showToast(msg, 'error');
+    } finally {
+      submittingInqRef.current = false;
+      setSendingInq(false);
+    }
   };
 
   return (
@@ -586,6 +639,9 @@ export const PropertyDetailsPage: React.FC = () => {
             placeholder="Hi, I am interested in this property and would like to know more about availability and documents."
             className="w-full px-4 py-3 rounded-xl border border-[#E6DEC9] bg-[#FBF8F1] text-sm focus:border-[#C89B3C] focus:outline-none"
           />
+          {inqError && (
+            <p className="text-xs font-medium text-[#7A2C1E]">{inqError}</p>
+          )}
           <p className="text-[11px] text-[#525954]">
             Sent simultaneously to: {TEAM_EMAILS.join(', ')}
           </p>

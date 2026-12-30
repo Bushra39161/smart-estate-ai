@@ -95,6 +95,7 @@ interface AppContextValue {
 
   bookings: Booking[];
   createBooking: (booking: Omit<Booking, 'id' | 'createdAt' | 'status'>) => Booking;
+  registerSavedBooking: (booking: Booking) => void;
   updateBookingStatus: (id: string, status: BookingStatus) => void;
   deleteBooking: (id: string) => void;
 
@@ -562,6 +563,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return temp;
   };
 
+  const registerSavedBooking = (saved: Booking) => {
+    setBookings((prev) => (prev.some((b) => b.id === saved.id) ? prev : [saved, ...prev]));
+    if (getAuthToken()) {
+      void apiFetchNotifications().then((n) => n.ok && n.data && setNotifications(n.data.notifications));
+    }
+  };
+
   const updateBookingStatus = (id: string, status: BookingStatus) => {
     setBookings((prev) => prev.map((b) => (b.id === id ? { ...b, status } : b)));
     void apiUpdateBookingStatus(id, status).then((res) => {
@@ -710,6 +718,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         deleteUserAdmin,
         bookings,
         createBooking,
+        registerSavedBooking,
         updateBookingStatus,
         deleteBooking,
         notifications,

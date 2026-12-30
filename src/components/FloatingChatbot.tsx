@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { formatPrice } from '../data/mockData';
 import { Property } from '../types';
 import { SafeImage } from './SafeImage';
+import { useLanguage } from '../context/LanguageContext';
 
 type Lang = 'en' | 'ur';
 
@@ -46,12 +47,20 @@ function makeGreeting(lang: Lang): MiniMessage {
 
 export const FloatingChatbot: React.FC = () => {
   const { page, properties, navigate } = useApp();
+  const { language: appLanguage } = useLanguage();
   const [open, setOpen] = useState(false);
-  const [lang, setLang] = useState<Lang>('en');
+  const [lang, setLang] = useState<Lang>(appLanguage);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
-  const [messages, setMessages] = useState<MiniMessage[]>(() => [makeGreeting('en')]);
+  const [messages, setMessages] = useState<MiniMessage[]>(() => [makeGreeting(appLanguage)]);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setLang(appLanguage);
+    setMessages((prev) =>
+      prev.length <= 1 ? [makeGreeting(appLanguage)] : prev
+    );
+  }, [appLanguage]);
 
   useEffect(() => {
     if (open) {

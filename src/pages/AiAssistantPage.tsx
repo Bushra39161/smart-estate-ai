@@ -4,6 +4,7 @@ import { useApp } from '../context/AppContext';
 import { formatPrice } from '../data/mockData';
 import { Property } from '../types';
 import { SafeImage } from '../components/SafeImage';
+import { useLanguage } from '../context/LanguageContext';
 
 type Lang = 'en' | 'ur';
 
@@ -51,13 +52,20 @@ function makeWelcome(lang: Lang, featured: Property[]): ChatMessage {
 
 export const AiAssistantPage: React.FC = () => {
   const { properties, navigate } = useApp();
-  const [lang, setLang] = useState<Lang>('en');
+  const { language: appLanguage } = useLanguage();
+  const [lang, setLang] = useState<Lang>(appLanguage);
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const featured = properties.filter((p) => p.featured);
-  const [messages, setMessages] = useState<ChatMessage[]>(() => [makeWelcome('en', featured)]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => [makeWelcome(appLanguage, featured)]);
+
+  useEffect(() => {
+    setLang(appLanguage);
+    setMessages((prev) => (prev.length <= 1 ? [makeWelcome(appLanguage, featured)] : prev));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appLanguage]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });

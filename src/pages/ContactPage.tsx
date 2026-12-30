@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Mail,
   MapPin,
@@ -15,10 +15,9 @@ import {
   TEAM_EMAILS,
   PRIMARY_EMAIL,
   CC_EMAILS,
-  TeamEmailDeliveryResult,
-  sendToAllTeamEmails,
   buildTeamMailto,
 } from '../utils/emailService';
+import { apiSubmitContactWebhook } from '../services/api';
 
 const CONTACT_EMAILS = [...TEAM_EMAILS];
 
@@ -49,87 +48,100 @@ export const ContactPage: React.FC = () => {
   const [topic, setTopic] = useState('General Inquiry');
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const submittingRef = useRef(false);
   const [errorText, setErrorText] = useState('');
   const [lastResult, setLastResult] = useState<{
-    name: string;
+    fullName: string;
     email: string;
     phone: string;
     topic: string;
     message: string;
-    delivery: TeamEmailDeliveryResult;
   } | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || sending) return;
+
     setErrorText('');
 
     const cleanName = name.trim();
     const cleanEmail = email.trim();
     const cleanPhone = phone.trim();
+    const cleanTopic = topic.trim() || 'General Inquiry';
     const cleanMessage = message.trim();
 
-    if (!cleanName || !cleanEmail || cleanMessage.length < 10) {
-      const msg = 'Please enter your name, email address, and a message (at least 10 characters).';
+    if (!cleanName || cleanName.length < 2) {
+      const msg = 'Please enter your full name (at least 2 characters).';
       setErrorText(msg);
       showToast(msg, 'error');
       return;
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       const msg = 'Please enter a valid email address.';
       setErrorText(msg);
       showToast(msg, 'error');
       return;
     }
 
+    if (!cleanMessage || cleanMessage.length < 10) {
+      const msg = 'Please enter a message (at least 10 characters).';
+      setErrorText(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    submittingRef.current = true;
     setSending(true);
-    const delivery = await sendToAllTeamEmails({
-      subject: `Smart Estate AI Inquiry: ${topic}`,
-      replyTo: cleanEmail,
-      fields: {
-        Form: 'Contact Us Direct Inquiry',
-        Name: cleanName,
-        Email: cleanEmail,
-        Phone: cleanPhone || 'Not provided',
-        Topic: topic,
-        Message: cleanMessage,
-      },
-    });
-    setSending(false);
+    try {
+      const result = await apiSubmitContactWebhook({
+        fullName: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        topic: cleanTopic,
+        message: cleanMessage,
+      });
 
-    addInquiry({
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone || undefined,
-      topic,
-      message: cleanMessage,
-      deliveryStatus: delivery.anySent ? 'Emailed' : 'Saved Locally',
-    });
+      if (!result.ok) {
+        const msg =
+          result.error ||
+          'We could not send your message right now. Please try again or email us directly.';
+        setErrorText(msg);
+        showToast(msg, 'error');
+        return;
+      }
 
-    setLastResult({
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      topic,
-      message: cleanMessage,
-      delivery,
-    });
+      // Persist inquiry locally & in SQLite/Admin only after webhook confirms success
+      addInquiry({
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone || undefined,
+        topic: cleanTopic,
+        message: cleanMessage,
+        deliveryStatus: 'Emailed',
+      });
 
-    if (delivery.allSent) {
-      showToast('Inquiry saved and emailed to all 3 team emails!', 'success');
-    } else if (delivery.anySent) {
-      showToast(
-        `Sent to ${delivery.sentEmails.length}/3 emails. Remaining emails may need 1-time activation.`,
-        'info'
-      );
-    } else if (delivery.needsActivationEmails.length > 0) {
-      showToast(
-        'Inquiry saved! Click the 1-time FormSubmit activation link in each Gmail inbox to receive emails.',
-        'info'
-      );
-    } else {
-      showToast('Inquiry saved! Use the Email App button to send to all 3 emails.', 'info');
+      setLastResult({
+        fullName: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        topic: cleanTopic,
+        message: cleanMessage,
+      });
+      setName('');
+      setEmail('');
+      setPhone('');
+      setMessage('');
+      showToast('Message sent successfully! Our team will get back to you soon.', 'success');
+    } catch {
+      const msg =
+        'Unable to submit your message due to a network error. Please check your connection and try again.';
+      setErrorText(msg);
+      showToast(msg, 'error');
+    } finally {
+      submittingRef.current = false;
+      setSending(false);
     }
   };
 
@@ -154,40 +166,17 @@ export const ContactPage: React.FC = () => {
                     <CheckCircle2 className="w-8 h-8" />
                   </div>
                   <h2 className="text-2xl font-bold text-[#1C1F1D]">
-                    {lastResult.delivery.allSent
-                      ? 'Sent to All 3 Emails'
-                      : lastResult.delivery.anySent
-                      ? `Sent to ${lastResult.delivery.sentEmails.length} of 3 Emails`
-                      : 'Inquiry Saved'}
+                    Message Sent Successfully
                   </h2>
                   <p className="text-sm text-[#525954] mt-2 max-w-lg mx-auto">
-                    {lastResult.delivery.allSent ? (
-                      <>
-                        Thank you, <strong>{lastResult.name}</strong>. Your inquiry has been saved and delivered to{' '}
-                        <span className="font-semibold text-[#0E2B20]">{TEAM_EMAILS.join(', ')}</span>.
-                      </>
-                    ) : (
-                      <>
-                        Thank you, <strong>{lastResult.name}</strong>. Your inquiry is saved below.
-                        {lastResult.delivery.sentEmails.length > 0 && (
-                          <>
-                            {' '}Delivered to: <strong>{lastResult.delivery.sentEmails.join(', ')}</strong>.
-                          </>
-                        )}
-                        {lastResult.delivery.needsActivationEmails.length > 0 && (
-                          <>
-                            {' '}Please check inbox/spam and click the one-time FormSubmit activation link in:{' '}
-                            <strong>{lastResult.delivery.needsActivationEmails.join(', ')}</strong>.
-                          </>
-                        )}
-                      </>
-                    )}
+                    Thank you, <strong>{lastResult.fullName}</strong>. Your inquiry regarding{' '}
+                    <strong>{lastResult.topic}</strong> has been received successfully and saved for our team.
                   </p>
 
                   <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                     <a
                       href={buildTeamMailto(`Smart Estate AI Inquiry: ${lastResult.topic}`, [
-                        `Name: ${lastResult.name}`,
+                        `Name: ${lastResult.fullName}`,
                         `Email: ${lastResult.email}`,
                         lastResult.phone ? `Phone: ${lastResult.phone}` : '',
                         `Topic: ${lastResult.topic}`,
@@ -204,8 +193,7 @@ export const ContactPage: React.FC = () => {
                       type="button"
                       onClick={() => {
                         setLastResult(null);
-                        setMessage('');
-                        setPhone('');
+                        setErrorText('');
                       }}
                       className="px-5 py-2.5 rounded-xl bg-[#0E2B20] text-[#FBF8F1] text-sm font-semibold hover:bg-[#143A2C]"
                     >

@@ -252,6 +252,25 @@ export async function apiCreateBooking(payload: Omit<Booking, 'id' | 'createdAt'
   });
 }
 
+export async function apiSubmitBookingWebhook(payload: {
+  fullName: string;
+  phone: string;
+  email: string;
+  note: string;
+  propertyId?: string;
+  propertyTitle?: string;
+  location?: string;
+  price?: string;
+  visitType?: string;
+  date?: string;
+  timeSlot?: string;
+}) {
+  return apiRequest<{ ok: boolean; status: number }>('/bookings/webhook', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 export async function apiUpdateBookingStatus(id: string, status: BookingStatus) {
   return apiRequest<{ ok: boolean }>(`/bookings/${encodeURIComponent(id)}/status`, {
     method: 'PATCH',
@@ -336,6 +355,36 @@ export async function apiSendInquiry(payload: {
   body: string;
 }) {
   return apiRequest<{ ok: boolean; id: string }>('/inquiries', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function apiSubmitContactWebhook(payload: {
+  fullName: string;
+  email: string;
+  phone: string;
+  topic: string;
+  message: string;
+}) {
+  return apiRequest<{ ok: boolean; status: number }>('/contact/webhook', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function apiSubmitPropertyInquiryWebhook(payload: {
+  fullName: string;
+  email: string;
+  phone: string;
+  message: string;
+  propertyId: string;
+  propertyTitle: string;
+  location: string;
+  price: string;
+  purpose: string;
+}) {
+  return apiRequest<{ ok: boolean; status: number }>('/inquiries/webhook', {
     method: 'POST',
     body: JSON.stringify(payload),
   });

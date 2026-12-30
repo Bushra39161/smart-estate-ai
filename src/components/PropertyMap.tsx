@@ -10,6 +10,8 @@ import {
   formatShortMarkerPrice,
   getPropertyCoordinates,
 } from '../utils/propertyCoordinates';
+import { AppLanguage, useLanguage } from '../context/LanguageContext';
+import { translateToUrdu } from '../i18n/urDictionary';
 
 export interface PropertyMapProps {
   properties: Property[];
@@ -63,19 +65,27 @@ function sanitizeImageUrl(url?: string): string {
   return FALLBACK_POPUP_IMG;
 }
 
-function buildPopupHtml(property: Property, showDetailsButton: boolean): string {
+function buildPopupHtml(property: Property, showDetailsButton: boolean, language: AppLanguage): string {
+  const isUr = language === 'ur';
+  const tr = (text: string) => (isUr ? translateToUrdu(text) ?? text : text);
   const img = escapeHtml(sanitizeImageUrl(property.images?.[0]));
   const title = escapeHtml(property.title);
-  const location = escapeHtml(property.location);
-  const type = escapeHtml(property.type);
-  const purposeLabel = property.purpose === 'sale' ? 'For Sale' : 'For Rent';
+  const location = escapeHtml(isUr ? tr(property.location) : property.location);
+  const type = escapeHtml(tr(property.type));
+  const purposeLabel = property.purpose === 'sale' ? tr('For Sale') : tr('For Rent');
   const purposeBadgeStyle =
     property.purpose === 'sale'
       ? 'background:#0E2B20;color:#DFB75B;'
       : 'background:#936E1E;color:#FEFCF8;';
-  const priceText = escapeHtml(formatPrice(property.price, property.purpose, property.currency));
-  const areaText = escapeHtml(`${Number(property.coveredAreaSqft || 0).toLocaleString()} sq ft`);
+  const rawPrice = formatPrice(property.price, property.purpose, property.currency);
+  const priceText = escapeHtml(isUr ? tr(rawPrice) : rawPrice);
+  const areaText = escapeHtml(`${Number(property.coveredAreaSqft || 0).toLocaleString()} ${isUr ? 'مربع فٹ' : 'sq ft'}`);
   const safeId = escapeHtml(property.id);
+  const bedsLabel = isUr ? `${Number(property.bedrooms || 0)} بیڈز` : `${Number(property.bedrooms || 0)} Beds`;
+  const bathsLabel = isUr ? `${Number(property.bathrooms || 0)} باتھ` : `${Number(property.bathrooms || 0)} Baths`;
+  const detailsLabel = isUr ? 'پراپرٹی کی تفصیلات دیکھیں &larr;' : 'View Property Details &rarr;';
+  const dirAttr = isUr ? 'dir="rtl"' : 'dir="ltr"';
+  const alignStyle = isUr ? 'text-align:right;' : 'text-align:left;';
 
   const detailsBtn = showDetailsButton
     ? `<button
@@ -83,12 +93,12 @@ function buildPopupHtml(property: Property, showDetailsButton: boolean): string 
          data-property-details-id="${safeId}"
          style="margin-top:10px;width:100%;padding:8px 12px;border-radius:10px;background:#0E2B20;color:#FBF8F1;font-size:12px;font-weight:700;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;"
        >
-         View Property Details &rarr;
+         ${detailsLabel}
        </button>`
     : '';
 
   return `
-    <div style="font-family:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;background:#FEFCF8;color:#1C1F1D;">
+    <div ${dirAttr} style="font-family:${isUr ? "'Noto Sans Arabic'," : ''}'Space Grotesk',ui-sans-serif,system-ui,sans-serif;background:#FEFCF8;color:#1C1F1D;${alignStyle}">
       <div style="position:relative;height:132px;width:100%;background:#111413;overflow:hidden;">
         <img
           src="${img}"
@@ -96,21 +106,21 @@ function buildPopupHtml(property: Property, showDetailsButton: boolean): string 
           onerror="this.onerror=null;this.src='${FALLBACK_POPUP_IMG}';"
           style="width:100%;height:100%;object-fit:cover;display:block;"
         />
-        <span style="position:absolute;top:10px;left:10px;padding:3px 9px;border-radius:9999px;font-size:10px;font-weight:700;letter-spacing:0.02em;${purposeBadgeStyle}">
+        <span style="position:absolute;top:10px;${isUr ? 'right' : 'left'}:10px;padding:3px 9px;border-radius:9999px;font-size:10px;font-weight:700;letter-spacing:0.02em;${purposeBadgeStyle}">
           ${purposeLabel}
         </span>
-        <span style="position:absolute;bottom:8px;left:10px;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:600;background:rgba(17,20,19,0.72);color:#FBF8F1;">
+        <span style="position:absolute;bottom:8px;${isUr ? 'right' : 'left'}:10px;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:600;background:rgba(17,20,19,0.72);color:#FBF8F1;">
           ${type}
         </span>
       </div>
       <div style="padding:12px 13px 13px;">
-        <div style="font-size:15px;font-weight:700;color:#0E2B20;line-height:1.2;">${priceText}</div>
+        <div style="font-size:15px;font-weight:700;color:#0E2B20;line-height:1.25;">${priceText}</div>
         <div style="font-size:13px;font-weight:700;color:#1C1F1D;margin-top:4px;line-height:1.3;">${title}</div>
         <div style="font-size:11px;color:#525954;margin-top:3px;line-height:1.35;">${location}</div>
         <div style="margin-top:9px;padding-top:8px;border-top:1px solid #E6DEC9;display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:600;color:#2B302D;">
-          <span>${Number(property.bedrooms || 0)} Beds</span>
+          <span>${bedsLabel}</span>
           <span style="color:#C5CAC6;">&bull;</span>
-          <span>${Number(property.bathrooms || 0)} Baths</span>
+          <span>${bathsLabel}</span>
           <span style="color:#C5CAC6;">&bull;</span>
           <span>${areaText}</span>
         </div>
@@ -143,6 +153,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
   const onSelectRef = useRef(onSelectProperty);
   const onOpenDetailsRef = useRef(onOpenDetails);
   const [mapReady, setMapReady] = useState(false);
+  const { language } = useLanguage();
 
   onSelectRef.current = onSelectProperty;
   onOpenDetailsRef.current = onOpenDetails;
@@ -322,12 +333,19 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
         title: property.title,
       });
 
-      marker.bindPopup(buildPopupHtml(property, Boolean(onOpenDetails) && !(mode === 'single' && isPrimarySingle)), {
-        maxWidth: 280,
-        minWidth: 260,
-        closeButton: true,
-        autoPanPadding: [28, 28],
-      });
+      marker.bindPopup(
+        buildPopupHtml(
+          property,
+          Boolean(onOpenDetails) && !(mode === 'single' && isPrimarySingle),
+          language
+        ),
+        {
+          maxWidth: 280,
+          minWidth: 260,
+          closeButton: true,
+          autoPanPadding: [28, 28],
+        }
+      );
 
       marker.on('click', () => {
         if (onSelectRef.current) onSelectRef.current(property.id);
@@ -349,7 +367,7 @@ export const PropertyMap: React.FC<PropertyMapProps> = ({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapReady, positioned, searchCenter?.lat, searchCenter?.lng, searchRadiusKm, searchCenterLabel, mode]);
+  }, [mapReady, positioned, searchCenter?.lat, searchCenter?.lng, searchRadiusKm, searchCenterLabel, mode, language]);
 
   // Smoothly highlight & open popup when selectedPropertyId changes from list interaction
   useEffect(() => {

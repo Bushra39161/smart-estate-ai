@@ -1,14 +1,95 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Calendar, Clock, Video, MapPin, CheckCircle2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatPrice } from '../data/mockData';
 import { SafeImage } from '../components/SafeImage';
-import { TEAM_EMAILS, sendToAllTeamEmails, buildTeamMailto } from '../utils/emailService';
+import { buildTeamMailto } from '../utils/emailService';
+import { apiCreateBooking } from '../services/api';
+
+const BOOKING_WEBHOOK_URL =
+  'https://smart-estate-ai.app.n8n.cloud/webhook/a6750373-ddc0-4923-a41d-42f7f6da0cbf';
 
 const TIME_SLOTS = ['09:30 AM', '11:00 AM', '01:30 PM', '03:00 PM', '04:30 PM', '06:00 PM'];
 
+async function sendBookingToN8n(
+  payload: Record<string, string>
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetch(BOOKING_WEBHOOK_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      redirect: 'manual',
+      signal: controller.signal,
+    });
+
+    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+      return {
+        ok: false,
+        error: 'The booking webhook returned a redirect instead of accepting the POST request directly.',
+      };
+    }
+
+    if (!response.ok) {
+      let detail = '';
+      try {
+        const text = (await response.text()).slice(0, 600).trim();
+        if (text) {
+          try {
+            const parsed = JSON.parse(text) as Record<string, unknown>;
+            const msg =
+              typeof parsed.message === 'string'
+                ? parsed.message
+                : typeof parsed.error === 'string'
+                ? parsed.error
+                : '';
+            detail = msg.replace(/\s+/g, ' ').trim().slice(0, 220);
+          } catch {
+            detail = text.replace(/\s+/g, ' ').slice(0, 160);
+          }
+        }
+      } catch {
+        // Ignore body read error
+      }
+      if (response.status === 404) {
+        return {
+          ok: false,
+          error: detail
+            ? `The n8n booking webhook rejected the request (HTTP 404): ${detail}`
+            : 'The n8n production booking webhook is not active (HTTP 404). Make sure the workflow is published and set to POST.',
+        };
+      }
+      return {
+        ok: false,
+        error: detail
+          ? `Could not send booking to n8n (HTTP ${response.status}): ${detail}`
+          : `Could not send booking to n8n (HTTP ${response.status}). Please try again.`,
+      };
+    }
+
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      return {
+        ok: false,
+        error: 'The booking request timed out while contacting n8n. Please try again.',
+      };
+    }
+    return {
+      ok: false,
+      error: 'Network error while sending booking to n8n. Please check your connection and try again.',
+    };
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
 export const BookVisitPage: React.FC = () => {
-  const { properties, selectedPropertyId, currentUser, createBooking, navigate, showToast } =
+  const { properties, selectedPropertyId, currentUser, registerSavedBooking, navigate, showToast } =
     useApp();
 
   const [propertyId, setPropertyId] = useState(selectedPropertyId || properties[0]?.id || '');
@@ -21,6 +102,9 @@ export const BookVisitPage: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const submittingRef = useRef(false);
+  const [savedBookingSignature, setSavedBookingSignature] = useState<string | null>(null);
+  const [sentWebhookSignature, setSentWebhookSignature] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [sentSummary, setSentSummary] = useState<string>('');
 
@@ -28,59 +112,140 @@ export const BookVisitPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selected) return;
-    if (!name.trim() || !email.trim() || !phone.trim() || !date) {
-      setError('Please complete your name, email, phone number, and preferred date.');
-      showToast('Please fill in all required booking details.', 'error');
+    if (submittingRef.current || sending) return;
+
+    if (!selected) {
+      const msg = 'Please select a property for your visit.';
+      setError(msg);
+      showToast(msg, 'error');
       return;
     }
+
+    const cleanName = name.trim();
+    const cleanEmail = email.trim();
+    const cleanPhone = phone.trim();
+    const cleanNotes = notes.trim();
+
+    if (!cleanName || cleanName.length < 2) {
+      const msg = 'Please enter your full name (at least 2 characters).';
+      setError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!cleanPhone || cleanPhone.length < 5) {
+      const msg = 'Please enter a valid phone number.';
+      setError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      const msg = 'Please enter a valid email address.';
+      setError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!date) {
+      const msg = 'Please select your preferred visit date.';
+      setError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    if (!timeSlot) {
+      const msg = 'Please select your preferred visit time.';
+      setError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
     setError('');
+    submittingRef.current = true;
     setSending(true);
 
-    const delivery = await sendToAllTeamEmails({
-      subject: `Visit Booking: ${selected.title}`,
-      replyTo: email.trim(),
-      fields: {
-        Form: 'Book a Visit Request',
-        Property: selected.title,
-        Location: selected.location,
-        Price: formatPrice(selected.price, selected.purpose, selected.currency),
-        Format: visitType,
-        Date: date,
-        Time: timeSlot,
-        Name: name.trim(),
-        Email: email.trim(),
-        Phone: phone.trim(),
-        Notes: notes.trim() || 'None',
-      },
-    });
-    setSending(false);
-
-    createBooking({
+    const signature = JSON.stringify({
       propertyId: selected.id,
-      propertyTitle: selected.title,
-      propertyImage: selected.images[0],
-      userId: currentUser?.id ?? 'guest',
-      visitorName: name.trim(),
-      visitorEmail: email.trim(),
-      visitorPhone: phone.trim(),
       date,
       timeSlot,
       visitType,
-      notes: notes.trim(),
+      cleanName,
+      cleanEmail,
+      cleanPhone,
+      cleanNotes,
     });
 
-    if (delivery.allSent) {
-      setSentSummary(`Emailed to all 3 addresses: ${TEAM_EMAILS.join(', ')}`);
-      showToast('Visit booked & emailed to all 3 team emails!', 'success');
-    } else if (delivery.anySent) {
-      setSentSummary(`Emailed to ${delivery.sentEmails.length}/3 addresses (${delivery.sentEmails.join(', ')}).`);
-      showToast(`Visit saved & emailed to ${delivery.sentEmails.length}/3 emails.`, 'info');
-    } else {
-      setSentSummary(`Saved locally. Confirm FormSubmit activation in ${TEAM_EMAILS.join(', ')} to receive emails automatically.`);
-    }
+    try {
+      // 1. Send real POST fetch with JSON directly to the n8n webhook on Confirm Visit Request click
+      if (sentWebhookSignature !== signature) {
+        const webhookRes = await sendBookingToN8n({
+          name: cleanName,
+          phone: cleanPhone,
+          email: cleanEmail,
+          date,
+          time: timeSlot,
+          property: selected.title,
+          propertyId: selected.id,
+          propertyTitle: selected.title,
+          location: selected.location,
+          price: formatPrice(selected.price, selected.purpose, selected.currency),
+          visitType,
+          note: cleanNotes,
+          fullName: cleanName,
+          timeSlot,
+          formType: 'book-visit',
+        });
 
-    setConfirmed(true);
+        if (!webhookRes.ok) {
+          setError(webhookRes.error);
+          showToast(webhookRes.error, 'error');
+          return;
+        }
+        setSentWebhookSignature(signature);
+      }
+
+      // 2. Also save booking to SQLite database (skip duplicate insert if already saved on retry)
+      if (savedBookingSignature !== signature) {
+        const dbRes = await apiCreateBooking({
+          propertyId: selected.id,
+          propertyTitle: selected.title,
+          propertyImage: selected.images[0],
+          userId: currentUser?.id ?? 'guest',
+          visitorName: cleanName,
+          visitorEmail: cleanEmail,
+          visitorPhone: cleanPhone,
+          date,
+          timeSlot,
+          visitType,
+          notes: cleanNotes,
+        });
+
+        if (!dbRes.ok || !dbRes.data?.booking) {
+          const msg =
+            `Your booking was sent to our booking team, but could not be saved in the database: ${
+              dbRes.error || 'Please try again.'
+            }`;
+          setError(msg);
+          showToast(msg, 'error');
+          return;
+        }
+        registerSavedBooking(dbRes.data.booking);
+        setSavedBookingSignature(signature);
+      }
+
+      setSentSummary('Booking sent to our booking team and saved to the database.');
+      showToast('Visit booking submitted successfully!', 'success');
+      setConfirmed(true);
+    } catch {
+      const msg =
+        'Unable to submit your booking due to a network error. Please check your connection and try again.';
+      setError(msg);
+      showToast(msg, 'error');
+    } finally {
+      submittingRef.current = false;
+      setSending(false);
+    }
   };
 
   if (confirmed && selected) {
@@ -122,7 +287,13 @@ export const BookVisitPage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setConfirmed(false)}
+              onClick={() => {
+                setConfirmed(false);
+                setSavedBookingSignature(null);
+                setSentWebhookSignature(null);
+                setError('');
+                setNotes('');
+              }}
               className="px-5 py-2.5 rounded-xl border border-[#E6DEC9] text-sm font-semibold text-[#1C1F1D]"
             >
               Book Another Visit
@@ -146,7 +317,7 @@ export const BookVisitPage: React.FC = () => {
 
         <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Booking Form */}
-          <form onSubmit={handleSubmit} className="lg:col-span-7 bg-[#FEFCF8] rounded-2xl border border-[#E6DEC9] p-6 sm:p-8 space-y-6">
+          <form method="post" onSubmit={handleSubmit} className="lg:col-span-7 bg-[#FEFCF8] rounded-2xl border border-[#E6DEC9] p-6 sm:p-8 space-y-6">
             <div>
               <label className="block text-sm font-semibold text-[#1C1F1D] mb-1.5">Select Property</label>
               <select

@@ -20,6 +20,7 @@ import { BRAND_LOGO } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { PageId } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
+import { LanguageSelector } from './LanguageSelector';
 
 export const Navbar: React.FC = () => {
   const { page, navigate, currentUser, notifications, favorites } = useApp();
@@ -67,7 +68,10 @@ export const Navbar: React.FC = () => {
               className="h-full w-full object-contain"
             />
           </span>
-          <span className="hidden sm:inline font-bold text-lg tracking-tight text-[#FBF8F1] whitespace-nowrap">
+          <span
+            data-no-translate="true"
+            className="hidden sm:inline font-bold text-lg tracking-tight text-[#FBF8F1] whitespace-nowrap"
+          >
             Smart Estate <span className="text-[#DFB75B]">AI</span>
           </span>
         </button>
@@ -101,7 +105,7 @@ export const Navbar: React.FC = () => {
               <ChevronDown className={`w-4 h-4 transition-transform ${openMenu === 'properties' ? 'rotate-180' : ''}`} />
             </button>
             {openMenu === 'properties' && (
-              <div className="absolute left-0 top-full mt-2 w-60 bg-[#FEFCF8] text-[#1C1F1D] rounded-xl border border-[#E6DEC9] shadow-xl p-2 z-50">
+              <div className="absolute start-0 top-full mt-2 w-60 bg-[#FEFCF8] text-[#1C1F1D] rounded-xl border border-[#E6DEC9] shadow-xl p-2 z-50">
                 {[
                   { id: 'buy' as PageId, label: 'Buy Property', desc: 'Verified homes for sale', icon: Home },
                   { id: 'rent' as PageId, label: 'Rent Property', desc: 'Monthly residential leases', icon: Building2 },
@@ -143,7 +147,7 @@ export const Navbar: React.FC = () => {
               <ChevronDown className={`w-4 h-4 transition-transform ${openMenu === 'ai' ? 'rotate-180' : ''}`} />
             </button>
             {openMenu === 'ai' && (
-              <div className="absolute left-0 top-full mt-2 w-64 bg-[#FEFCF8] text-[#1C1F1D] rounded-xl border border-[#E6DEC9] shadow-xl p-2 z-50">
+              <div className="absolute start-0 top-full mt-2 w-64 bg-[#FEFCF8] text-[#1C1F1D] rounded-xl border border-[#E6DEC9] shadow-xl p-2 z-50">
                 {[
                   { id: 'ai-finder' as PageId, label: 'AI Property Finder', desc: 'Smart requirement matching', icon: SlidersHorizontal },
                   { id: 'ai-assistant' as PageId, label: 'AI Assistant / Chatbot', desc: 'Interactive property Q&A', icon: Bot },
@@ -208,6 +212,7 @@ export const Navbar: React.FC = () => {
 
         {/* Right Actions */}
         <div className="flex items-center gap-2 shrink-0">
+          <LanguageSelector variant="navbar" />
           <div className="hidden md:inline-flex">
             <PWAInstallButton variant="navbar" />
           </div>
@@ -295,6 +300,9 @@ export const Navbar: React.FC = () => {
       {/* Responsive Mobile & Tablet Drawer — lists ALL 23 pages */}
       {mobileOpen && (
         <div className="lg:hidden bg-[#091E16] border-t border-[#C89B3C]/20 max-h-[80vh] overflow-y-auto px-4 py-5">
+          <div className="max-w-2xl mx-auto">
+            <LanguageSelector variant="drawer" />
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 max-w-2xl mx-auto">
             <div>
               <p className="text-xs font-semibold text-[#DFB75B] mb-2">Main Website (10)</p>

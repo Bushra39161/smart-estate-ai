@@ -32,7 +32,10 @@ export const Footer: React.FC = () => {
               <span className="h-12 w-16 px-1.5 py-1 rounded-lg bg-[#FCFAF3] inline-flex items-center justify-center border border-[#C89B3C]/50 shrink-0">
                 <img src={BRAND_LOGO} alt="Smart Estate AI" className="h-full w-full object-contain" />
               </span>
-              <span className="font-bold text-lg tracking-tight text-[#FBF8F1] leading-tight">
+              <span
+                data-no-translate="true"
+                className="font-bold text-lg tracking-tight text-[#FBF8F1] leading-tight"
+              >
                 Smart Estate <span className="text-[#DFB75B]">AI</span>
               </span>
             </button>
@@ -49,6 +52,8 @@ export const Footer: React.FC = () => {
                   <a
                     key={addr}
                     href={`mailto:${addr}`}
+                    dir="ltr"
+                    data-no-translate="true"
                     className="flex items-center gap-2 hover:text-[#DFB75B] transition-colors break-all"
                   >
                     <Mail className="w-3.5 h-3.5 text-[#DFB75B] shrink-0" />
